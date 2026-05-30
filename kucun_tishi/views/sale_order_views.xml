@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_order_form_base_material_stock_warning" model="ir.ui.view">
+        <field name="name">sale.order.form.base.material.stock.warning</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button
+                    name="action_open_base_material_stock_wizard"
+                    type="object"
+                    string="基材缺货处理"
+                    class="btn-secondary"
+                    invisible="state not in ('draft', 'sent')"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

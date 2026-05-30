@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_base_material_stock_warning_wizard_user,base.material.stock.warning.wizard.user,model_base_material_stock_warning_wizard,base.group_user,1,1,1,1
+access_base_material_stock_warning_wizard_line_user,base.material.stock.warning.wizard.line.user,model_base_material_stock_warning_wizard_line,base.group_user,1,1,1,1
+access_base_material_shortage_order_wizard_user,base.material.shortage.order.wizard.user,model_base_material_shortage_order_wizard,base.group_user,1,1,1,1
+access_base_material_shortage_order_wizard_line_user,base.material.shortage.order.wizard.line.user,model_base_material_shortage_order_wizard_line,base.group_user,1,1,1,1
