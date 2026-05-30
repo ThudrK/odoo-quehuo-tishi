@@ -176,12 +176,91 @@ class SaleOrderLine(models.Model):
 
         return candidates.sorted(key=sort_key)
 
-    def _substitution_stock_lines(self):
+    def _substitution_warning_stock_data(self):
         self.ensure_one()
-        lines = []
+        product = self.product_id
+        if (
+            not product
+            or not self._is_stock_checked_product()
+            or not product._is_base_material_manufacturer_product()
+            or not self.product_uom
+        ):
+            return False
+
         qty_needed = self._ordered_qty_in_product_uom()
-        for candidate in self._substitution_candidates(positive_stock=True):
-            available_qty = self._available_qty(candidate)
+        current_available = self._available_qty()
+        if (
+            float_compare(
+                current_available,
+                qty_needed,
+                precision_rounding=product.uom_id.rounding,
+            )
+            >= 0
+        ):
+            return False
+
+        total_available = product.uom_id._compute_quantity(
+            max(current_available, 0.0),
+            self.product_uom,
+            rounding_method="HALF-UP",
+        )
+        candidate_stock = []
+        candidates = self.env["product.product"].search(
+            [("product_tmpl_id", "=", product.product_tmpl_id.id)]
+        )
+        for candidate in candidates.filtered(product._is_same_base_material_spec):
+            available = self._available_qty(candidate)
+            if (
+                float_compare(
+                    available,
+                    0.0,
+                    precision_rounding=candidate.uom_id.rounding,
+                )
+                <= 0
+            ):
+                continue
+            available_in_line_uom = candidate.uom_id._compute_quantity(
+                available,
+                self.product_uom,
+                rounding_method="HALF-UP",
+            )
+            total_available += available_in_line_uom
+            candidate_stock.append(
+                {
+                    "product": candidate,
+                    "available": available,
+                    "available_in_line_uom": available_in_line_uom,
+                }
+            )
+
+        candidate_stock.sort(
+            key=lambda item: (
+                -item["available_in_line_uom"],
+                item["product"].display_name,
+            )
+        )
+        return {
+            "qty_needed": qty_needed,
+            "current_available": current_available,
+            "candidate_stock": candidate_stock,
+            "requires_replenishment": float_compare(
+                total_available,
+                self.product_uom_qty,
+                precision_rounding=self.product_uom.rounding,
+            )
+            < 0,
+        }
+
+    def _substitution_stock_lines(self, stock_data=False):
+        self.ensure_one()
+        stock_data = stock_data or self._substitution_warning_stock_data()
+        if not stock_data:
+            return []
+        lines = []
+        qty_needed = stock_data["qty_needed"]
+        for candidate_data in stock_data["candidate_stock"]:
+            candidate = candidate_data["product"]
+            available_qty = candidate_data["available"]
             label = candidate._stock_warning_manufacturer_name() or candidate.display_name
             suffix = ""
             needed_in_candidate_uom = self.product_id.uom_id._compute_quantity(
@@ -206,11 +285,12 @@ class SaleOrderLine(models.Model):
 
     def _substitution_warning(self):
         self.ensure_one()
-        if not self._is_base_material_shortage():
+        stock_data = self._substitution_warning_stock_data()
+        if not stock_data:
             return False
 
-        candidates = self._substitution_candidates(positive_stock=True)
-        stock_lines = self._substitution_stock_lines()
+        candidate_stock_data = stock_data["candidate_stock"]
+        stock_lines = self._substitution_stock_lines(stock_data)
         if stock_lines:
             candidate_stock = "\n".join(stock_lines)
             action = _("保存订单后，点击顶部“基材缺货处理”进行替换或拆分。")
@@ -218,8 +298,8 @@ class SaleOrderLine(models.Model):
             candidate_stock = _("无可用库存，需补货。")
             action = _("保存订单后，点击顶部“基材缺货处理”查看详情。")
 
-        qty_needed = self._ordered_qty_in_product_uom()
-        available = max(self._available_qty(), 0.0)
+        qty_needed = stock_data["qty_needed"]
+        available = max(stock_data["current_available"], 0.0)
         shortage = max(qty_needed - available, 0.0)
         sections = [
             _(
@@ -240,7 +320,7 @@ class SaleOrderLine(models.Model):
                 "candidate_stock": candidate_stock,
             }
         ]
-        if candidates and self._shortage_requires_replenishment():
+        if candidate_stock_data and stock_data["requires_replenishment"]:
             sections.append(_("当前可用库存合计仍不足，需补货。"))
         sections.append(action)
         return "\n\n".join(sections)
