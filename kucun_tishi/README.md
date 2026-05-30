@@ -1,40 +1,101 @@
 # kucun_tishi
 
-Lightweight Odoo 18 addon for base material stock warnings on sale order lines.
+`kucun_tishi` 是一个用于 Odoo 18 的轻量自定义模块，主要解决销售订单中“基材”产品按制造商区分库存时的缺货提醒和处理问题。
 
-## What it adds
+## 功能范围
 
-The module shows a sale order line warning when the selected base material
-manufacturer is short and another manufacturer variant has stock.
+模块只处理同时满足以下条件的产品：
 
-The warning only runs when the product category or an ancestor category is named
-`基材`, and the selected variant has an attribute value, attribute name, or display
-name containing `制造商-`.
+- 产品类别或上级类别名称为 `基材`
+- 产品属性值、属性名称或显示名称中包含 `制造商-`
+- 产品是可库存产品
 
-Same-spec products are variants of the same product template with the same
-attribute values except the `制造商-` attribute, and the same unit category.
+模块不会处理普通产品、服务产品、非基材产品，也不会新增产品字段或修改产品属性结构。
 
-The warning is formatted with line breaks, lists each available manufacturer
-variant with its stock quantity, and tells users that specified manufacturers can
-be kept unchanged while waiting for replenishment.
+## 缺货提示
 
-Draft quotations include a header-level `基材缺货处理` button. It opens an
-order-level wizard listing every base material shortage line. Each listed line
-can then be processed with `替换` or `一键拆分`; after one line is processed, the
-order-level wizard is refreshed so the remaining shortage lines can be handled
-without reopening the button.
+用户在销售订单明细中选择产品或修改数量时，如果当前制造商产品库存不足，系统会弹出 `基材缺货提示`。
 
-When the `all_in_one` module is present, replacement and split actions preserve
-its manual sale order line fields: `zhichang`, `x_color`, `tips`,
-`surface_type`, and `steel_plate_id`. Computed fields such as `last_quote`,
-`last_delivery_qty`, and `line_picking_amount` are left for Odoo to recompute.
+提示内容会按行显示：
 
-## Notes
+- 当前选择的产品
+- 订单需求数量
+- 当前制造商可用库存
+- 缺口数量
+- 其他制造商同规格产品的可用库存
+- 是否需要补货
+- 后续处理入口
 
-- Odoo's standard onchange warning dialog does not support custom buttons from
-  the server response. The actionable buttons are therefore provided on the sale
-  order line through the `基材缺货处理` wizard.
-- There are no stored fields on core Odoo models, product configuration fields,
-  stock correction tools, menus, or audit log models. Installing or uninstalling
-  this module only adds or removes inherited views, access rules for transient
-  wizard models, and Python onchange/action logic.
+如果其他制造商有库存，提示会列出制造商和可用数量；如果某个制造商库存可以满足本行需求，会标注“可满足本行需求”。
+
+如果所有可用库存合计仍不足，提示会提醒需要补货。
+
+## 同规格判断
+
+“同规格其他制造商产品”指：
+
+- 属于同一个产品模板
+- 除 `制造商-` 属性外，其他属性值一致
+- 单位类别一致
+- 其他制造商产品本身也符合基材和制造商属性条件
+
+例如同为 `多层板 (18mm, ENF, 4*8-)`，只是制造商不同，才会被视为可参考的同规格产品。
+
+## 基材缺货处理
+
+草稿报价单和已发送报价单顶部会显示 `基材缺货处理` 按钮。
+
+点击后会打开订单级处理页面，列出当前订单中所有需要处理的基材缺货明细。每一行可以单独点击 `处理`，进入该订单行的处理页面。
+
+处理页面支持：
+
+- `替换`：只有一个其他制造商产品可用时，可直接替换当前订单行产品
+- `使用所选制造商`：有多个其他制造商产品可选时，用户先选择制造商，再替换
+- `一键拆分`：按可用库存自动拆分订单行
+
+一键拆分时，程序会优先保留当前制造商可用库存，然后按其他制造商可用库存从少到多分配，直到满足订单需求。若当前制造商和其他制造商合计库存仍不足，则不会自动拆分，并提示需要补货。
+
+处理完一行后，如果订单里还有其他基材缺货明细，处理页面会继续刷新显示剩余待处理行，不需要用户反复回到订单顶部点击按钮。
+
+## 库存计算规则
+
+模块会参考 Odoo 销售订单页面的库存占用逻辑：
+
+- 同一个订单中靠前的订单行优先占用库存
+- 后面的订单行只计算扣除前面相同产品订单行后的剩余可用库存
+- 如果用户拖动订单行顺序，库存判断会跟随新的显示顺序变化
+
+这样可以避免同一个产品在多行订单中被重复计算库存。
+
+## 自建字段保留
+
+当订单行执行替换或拆分时，模块会尽量保留 `all_in_one` 模块中的人工维护字段：
+
+- `zhichang`
+- `x_color`
+- `tips`
+- `surface_type`
+- `steel_plate_id`
+
+计算字段不手工复制，由 Odoo 根据新的订单行内容自动重新计算。
+
+## 安装和卸载影响
+
+模块设计为轻量扩展：
+
+- 不在 Odoo 核心模型上新增存储字段
+- 不新增产品配置字段
+- 不新增库存纠错工具
+- 不新增菜单
+- 不写入额外审计日志模型
+
+安装后主要增加销售订单顶部按钮、临时向导、访问权限和 onchange 提示逻辑。
+
+卸载模块后，这些视图、临时模型权限和 Python 逻辑会随模块移除，不应影响 Odoo 正常销售、库存和产品流程。
+
+## 技术信息
+
+- 模块名称：`kucun_tishi`
+- 支持版本：Odoo 18
+- 依赖模块：`sale_stock`、`stock`
+- 许可证：LGPL-3
