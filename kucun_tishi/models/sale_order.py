@@ -10,14 +10,10 @@ class SaleOrder(models.Model):
         self.ensure_one()
         lines = self._base_material_stock_warning_lines()
         if not lines:
-            raise UserError(_("当前订单没有需要处理的基材库存不足明细。"))
+            raise UserError(_("当前订单没有需要处理的基材缺货明细。"))
         return self.env["base.material.shortage.order.wizard"].action_open_for_order(
             self
         )
-
-    def _base_material_stock_warning_line(self):
-        self.ensure_one()
-        return self._base_material_stock_warning_lines()[:1]
 
     def _base_material_stock_warning_lines(self):
         self.ensure_one()
@@ -251,9 +247,8 @@ class SaleOrderLine(models.Model):
             < 0,
         }
 
-    def _substitution_stock_lines(self, stock_data=False):
+    def _substitution_stock_lines(self, stock_data):
         self.ensure_one()
-        stock_data = stock_data or self._substitution_warning_stock_data()
         if not stock_data:
             return []
         lines = []
