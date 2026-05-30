@@ -292,9 +292,11 @@ class SaleOrderLine(models.Model):
         candidate_stock_data = stock_data["candidate_stock"]
         stock_lines = self._substitution_stock_lines(stock_data)
         if stock_lines:
+            candidate_title = _("其他制造商有库存")
             candidate_stock = "\n".join(stock_lines)
             action = _("保存订单后，点击顶部“基材缺货处理”进行替换或拆分。")
         else:
+            candidate_title = _("其他制造商")
             candidate_stock = _("无可用库存，需补货。")
             action = _("保存订单后，点击顶部“基材缺货处理”查看详情。")
 
@@ -308,7 +310,7 @@ class SaleOrderLine(models.Model):
                 "订单需求：%(needed).2f %(uom)s\n"
                 "当前可用：%(available).2f %(uom)s\n"
                 "缺口数量：%(shortage).2f %(uom)s\n\n"
-                "其他制造商有库存：\n"
+                "%(candidate_title)s：\n"
                 "%(candidate_stock)s"
             )
             % {
@@ -317,6 +319,7 @@ class SaleOrderLine(models.Model):
                 "shortage": shortage,
                 "needed": qty_needed,
                 "uom": self.product_id.uom_id.display_name,
+                "candidate_title": candidate_title,
                 "candidate_stock": candidate_stock,
             }
         ]
